@@ -1,13 +1,13 @@
 services:
   # =========================
-  # FastAPI API Service
+  # B5 Analytics API Service
   # =========================
   api:
     build:
       context: .
       dockerfile: Dockerfile
 
-    container_name: fit4110-api-lab05
+    container_name: b5-analytics-api
 
     env_file:
       - .env
@@ -44,7 +44,7 @@ services:
   db:
     image: postgres:15-alpine
 
-    container_name: fit4110-db-lab05
+    container_name: b5-analytics-db
 
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-lab05}
@@ -75,7 +75,7 @@ services:
       context: .
       dockerfile: Dockerfile
 
-    container_name: fit4110-ai-lab05
+    container_name: b5-analytics-ai
 
     command:
       [
