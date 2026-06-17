@@ -3,4 +3,4 @@ uvicorn[standard]==0.34.0
 pydantic==2.10.4
 requests==2.31.0
 SQLAlchemy==2.0.34
-psycopg[binary]==3.5.1
+psycopg[binary]==3.3.4
