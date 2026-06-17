@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Campus Analytics</title>
+
+```
+<link rel="stylesheet" href="/static/styles.css">
+
+<link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+```
+
+</head>
+<body>
+
+<div class="container">
+
+```
+<!-- NAVBAR -->
+
+<nav class="navbar">
+
+    <div class="brand">
+
+        <div class="brand-icon">
+            <i class="bi bi-grid-1x2"></i>
+        </div>
+
+        <div>
+            <h3>Smart Campus</h3>
+            <span>Analytics Platform</span>
+        </div>
+
+    </div>
+
+    <div class="nav-actions">
+
+        <div class="status-pill">
+            <span class="dot"></span>
+            System Online
+        </div>
+
+        <button id="refresh-btn" class="btn secondary">
+            <i class="bi bi-arrow-clockwise"></i>
+            Refresh
+        </button>
+
+    </div>
+
+</nav>
+
+<!-- HERO -->
+
+<section class="hero">
+
+    <div class="hero-left">
+
+        <div class="hero-badge">
+            REAL-TIME ANALYTICS
+        </div>
+
+        <h1>
+            Monitor Campus Events
+            From A Single Dashboard
+        </h1>
+
+        <p>
+            Aggregate and analyze event streams from IoT devices,
+            AI services, access control systems and campus platforms.
+        </p>
+
+        <div class="hero-buttons">
+
+            <button id="export-csv-btn" class="btn primary">
+                <i class="bi bi-download"></i>
+                Export Report
+            </button>
+
+            <button class="btn secondary">
+                <i class="bi bi-bar-chart"></i>
+                View Analytics
+            </button>
+
+        </div>
+
+    </div>
+
+    <div class="hero-right">
+
+        <div class="preview-card">
+
+            <div class="preview-header">
+
+                <div>
+                    <h4>Platform Health</h4>
+                    <span>Last updated now</span>
+                </div>
+
+                <i class="bi bi-activity"></i>
+
+            </div>
+
+            <div class="preview-metrics">
+
+                <div>
+                    <span>Total Events</span>
+                    <strong id="event-count">0</strong>
+                </div>
+
+                <div>
+                    <span>Sources</span>
+                    <strong id="source-count">0</strong>
+                </div>
+
+                <div>
+                    <span>Event Types</span>
+                    <strong id="event-types-count">0</strong>
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+<!-- KPI -->
+
+<section class="kpi-grid">
+
+    <div class="kpi-card">
+
+        <i class="bi bi-activity kpi-icon"></i>
+
+        <span>Total Events</span>
+
+        <h2 id="event-count-copy">0</h2>
+
+    </div>
+
+    <div class="kpi-card">
+
+        <i class="bi bi-diagram-3 kpi-icon"></i>
+
+        <span>Sources</span>
+
+        <h2 id="source-count-copy">0</h2>
+
+    </div>
+
+    <div class="kpi-card">
+
+        <i class="bi bi-grid-3x3-gap kpi-icon"></i>
+
+        <span>Event Types</span>
+
+        <h2 id="event-types-count-copy">0</h2>
+
+    </div>
+
+    <div class="kpi-card">
+
+        <i class="bi bi-lightning kpi-icon"></i>
+
+        <span>Platform Status</span>
+
+        <h2>LIVE</h2>
+
+    </div>
+
+</section>
+
+<!-- CHARTS -->
+
+<section class="dashboard-grid">
+
+    <div class="card">
+
+        <div class="card-header">
+            <h3>Event Trend Analysis</h3>
+            <span>Historical event activity</span>
+        </div>
+
+        <div class="chart-container large-chart">
+            <canvas id="trend-chart"></canvas>
+        </div>
+
+    </div>
+
+    <div class="card">
+
+        <div class="card-header">
+            <h3>Source Distribution</h3>
+            <span>Events by service</span>
+        </div>
+
+        <div class="chart-container">
+            <canvas id="source-chart"></canvas>
+        </div>
+
+    </div>
+
+</section>
+
+<!-- REPORTS -->
+
+<section class="dashboard-grid">
+
+    <div class="card">
+
+        <div class="card-header">
+            <h3>Daily Reports</h3>
+            <span>Aggregated analytics data</span>
+        </div>
+
+        <div class="table-wrapper">
+
+            <table>
+
+                <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Total Events</th>
+                    <th>Event Types</th>
+                </tr>
+                </thead>
+
+                <tbody id="daily-rows">
+
+                <tr>
+                    <td colspan="3">
+                        No data available
+                    </td>
+                </tr>
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+    <div class="card">
+
+        <div class="card-header">
+            <h3>Platform Services</h3>
+        </div>
+
+        <div class="service-list">
+
+            <div class="service-item">
+                <i class="bi bi-cpu"></i>
+                <span>AI Service</span>
+            </div>
+
+            <div class="service-item">
+                <i class="bi bi-broadcast"></i>
+                <span>IoT Service</span>
+            </div>
+
+            <div class="service-item">
+                <i class="bi bi-shield-check"></i>
+                <span>Access Control</span>
+            </div>
+
+            <div class="service-item">
+                <i class="bi bi-graph-up"></i>
+                <span>Analytics Engine</span>
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+<!-- EVENT FORM -->
+
+<section class="card submit-card">
+
+    <div class="card-header">
+        <h3>Submit Analytics Event</h3>
+        <span>Manual event ingestion</span>
+    </div>
+
+    <form id="event-form">
+
+        <div class="form-grid">
+
+            <input
+                id="eventId"
+                type="text"
+                placeholder="Event ID"
+                required
+            >
+
+            <input
+                id="eventType"
+                type="text"
+                placeholder="Event Type"
+                required
+            >
+
+            <input
+                id="sourceService"
+                type="text"
+                placeholder="Source Service"
+                required
+            >
+
+            <input
+                id="occurredAt"
+                type="datetime-local"
+                required
+            >
+
+        </div>
+
+        <textarea
+            id="payload"
+            rows="8"
+            placeholder='{"detail":"demo event"}'
+        >{"detail":"demo event"}</textarea>
+
+        <button
+            type="submit"
+            class="btn primary"
+        >
+            <i class="bi bi-send"></i>
+            Submit Event
+        </button>
+
+    </form>
+
+    <div id="event-result" class="result-box">
+        Waiting for event submission...
+    </div>
+
+</section>
+```
+
+</div>
+
+<script src="/static/app.js"></script>
+
+<script>
+setInterval(() => {
+    const eventCount = document.getElementById("event-count");
+    const eventCountCopy = document.getElementById("event-count-copy");
+
+    const sourceCount = document.getElementById("source-count");
+    const sourceCountCopy = document.getElementById("source-count-copy");
+
+    const eventTypes = document.getElementById("event-types-count");
+    const eventTypesCopy = document.getElementById("event-types-count-copy");
+
+    if (eventCount && eventCountCopy)
+        eventCountCopy.textContent = eventCount.textContent;
+
+    if (sourceCount && sourceCountCopy)
+        sourceCountCopy.textContent = sourceCount.textContent;
+
+    if (eventTypes && eventTypesCopy)
+        eventTypesCopy.textContent = eventTypes.textContent;
+}, 1000);
+</script>
+
+</body>
+</html>

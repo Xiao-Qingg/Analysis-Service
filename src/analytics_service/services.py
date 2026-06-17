@@ -50,5 +50,7 @@ def get_dashboard(session: Session) -> dict:
     }
 
 
-def get_daily_reports(session: Session) -> list[dict[str, int]]:
+from typing import Any
+
+def get_daily_reports(session: Session) -> list[dict[str, Any]]:
     return get_daily_event_counts(session)

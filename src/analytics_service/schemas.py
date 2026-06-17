@@ -44,3 +44,4 @@ class DashboardResponse(BaseModel):
 class DailyReportRow(BaseModel):
     date: str
     events: int
+    event_types: int = 0

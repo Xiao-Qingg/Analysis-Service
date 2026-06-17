@@ -1,14 +1,19 @@
 import os
 from http import HTTPStatus
+from collections.abc import Generator
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
 from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .database import SessionLocal, init_db
+from .seed_data import seed_events
+
 from .schemas import (
     AnalyticsEventAcceptedResponse,
     AnalyticsEventRequest,
@@ -16,6 +21,7 @@ from .schemas import (
     DailyReportRow,
     SummaryResponse,
 )
+
 from .services import (
     get_dashboard,
     get_daily_reports,
@@ -23,7 +29,6 @@ from .services import (
     get_summary,
     ingest_event,
 )
-
 
 SERVICE_NAME = os.getenv("SERVICE_NAME", "analytics-service")
 SERVICE_VERSION = os.getenv("SERVICE_VERSION", "0.5.0")
@@ -38,6 +43,32 @@ app = FastAPI(
     ),
 )
 
+# =========================================================
+# STATIC FILES
+# =========================================================
+
+STATIC_DIR = os.path.join(
+    os.path.dirname(__file__),
+    "static"
+)
+
+app.mount(
+    "/static",
+    StaticFiles(directory=STATIC_DIR),
+    name="static"
+)
+
+
+@app.get("/")
+def dashboard():
+    return FileResponse(
+        os.path.join(STATIC_DIR, "index.html")
+    )
+
+
+# =========================================================
+# PROBLEM DETAILS
+# =========================================================
 
 class ProblemDetails(BaseModel):
     type: str = "about:blank"
@@ -47,37 +78,72 @@ class ProblemDetails(BaseModel):
     instance: str | None = None
 
 
-def build_problem(*, status_code: int, title: str, detail: str, instance: str | None = None, problem_type: str = "about:blank") -> dict:
+def build_problem(
+    *,
+    status_code: int,
+    title: str,
+    detail: str,
+    instance: str | None = None,
+    problem_type: str = "about:blank",
+) -> dict:
     problem = {
         "type": problem_type,
         "title": title,
         "status": status_code,
         "detail": detail,
     }
+
     if instance:
         problem["instance"] = instance
+
     return problem
 
+
+# =========================================================
+# STARTUP
+# =========================================================
 
 @app.on_event("startup")
 def startup_event() -> None:
     init_db()
 
-
-def get_db() -> Session:
     session = SessionLocal()
+
     try:
-        yield session
-        session.commit()
-    except Exception:
-        session.rollback()
-        raise
+        seed_events(session)
     finally:
         session.close()
 
 
+# =========================================================
+# DATABASE
+# =========================================================
+
+def get_db() -> Generator[Session, None, None]:
+    session = SessionLocal()
+
+    try:
+        yield session
+        session.commit()
+
+    except Exception:
+        session.rollback()
+        raise
+
+    finally:
+        session.close()
+
+
+# =========================================================
+# EXCEPTION HANDLERS
+# =========================================================
+
 @app.exception_handler(HTTPException)
-async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
+async def http_exception_handler(
+    request: Request,
+    exc: HTTPException,
+) -> JSONResponse:
+
     if isinstance(exc.detail, dict):
         problem = exc.detail
     else:
@@ -89,7 +155,7 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
         )
 
     problem.setdefault("status", exc.status_code)
-    problem.setdefault("title", status.HTTP_500_INTERNAL_SERVER_ERROR)
+    problem.setdefault("title", HTTPStatus(exc.status_code).phrase)
     problem.setdefault("type", "about:blank")
     problem.setdefault("detail", "Request failed")
     problem.setdefault("instance", str(request.url.path))
@@ -98,15 +164,27 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
         status_code=exc.status_code,
         content=problem,
         media_type="application/problem+json",
-        headers=getattr(exc, "headers", None),
     )
 
 
 @app.exception_handler(RequestValidationError)
-async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+async def validation_exception_handler(
+    request: Request,
+    exc: RequestValidationError,
+) -> JSONResponse:
+
     first_error = exc.errors()[0] if exc.errors() else {}
-    location = ".".join(str(item) for item in first_error.get("loc", []))
-    message = first_error.get("msg", "Request validation error")
+
+    location = ".".join(
+        str(item)
+        for item in first_error.get("loc", [])
+    )
+
+    message = first_error.get(
+        "msg",
+        "Request validation error"
+    )
+
     detail = f"{location}: {message}" if location else message
 
     return JSONResponse(
@@ -122,7 +200,14 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     )
 
 
-def verify_bearer_token(authorization: str | None = Header(default=None)) -> None:
+# =========================================================
+# AUTH
+# =========================================================
+
+def verify_bearer_token(
+    authorization: str | None = Header(default=None),
+) -> None:
+
     if authorization is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -134,7 +219,9 @@ def verify_bearer_token(authorization: str | None = Header(default=None)) -> Non
                 problem_type="https://smart-campus.local/problems/unauthorized",
             ),
         )
+
     expected = f"Bearer {AUTH_TOKEN}"
+
     if authorization != expected:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -148,30 +235,37 @@ def verify_bearer_token(authorization: str | None = Header(default=None)) -> Non
         )
 
 
+# =========================================================
+# HEALTH
+# =========================================================
+
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "service": SERVICE_NAME, "version": SERVICE_VERSION}
+    return {
+        "status": "ok",
+        "service": SERVICE_NAME,
+        "version": SERVICE_VERSION,
+    }
 
+
+# =========================================================
+# EVENTS
+# =========================================================
 
 @app.post(
     "/analytics/events",
     response_model=AnalyticsEventAcceptedResponse,
     status_code=status.HTTP_202_ACCEPTED,
-    responses={
-        202: {"model": AnalyticsEventAcceptedResponse},
-        400: {"model": ProblemDetails},
-        409: {"model": ProblemDetails},
-        422: {"model": ProblemDetails},
-        401: {"model": ProblemDetails},
-    },
 )
 def receive_analytics_event(
     payload: AnalyticsEventRequest,
-    authorization: str | None = Depends(verify_bearer_token),
+    _: None = Depends(verify_bearer_token),
     db: Session = Depends(get_db),
 ) -> AnalyticsEventAcceptedResponse:
+
     try:
         ingest_event(db, payload)
+
     except IntegrityError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -191,29 +285,64 @@ def receive_analytics_event(
     )
 
 
-@app.get("/analytics/summary", response_model=SummaryResponse)
-def get_summary_endpoint(db: Session = Depends(get_db)) -> SummaryResponse:
+# =========================================================
+# ANALYTICS
+# =========================================================
+
+@app.get(
+    "/analytics/summary",
+    response_model=SummaryResponse,
+)
+def get_summary_endpoint(
+    db: Session = Depends(get_db),
+) -> SummaryResponse:
+
     summary = get_summary(db)
+
     return SummaryResponse(**summary)
 
 
 @app.get("/analytics/event-types")
-def get_event_types_endpoint(db: Session = Depends(get_db)) -> dict[str, int]:
+def get_event_types_endpoint(
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+
     return get_event_type_counts(db)
 
 
-@app.get("/analytics/dashboard", response_model=DashboardResponse)
-def get_dashboard_endpoint(db: Session = Depends(get_db)) -> DashboardResponse:
+@app.get(
+    "/analytics/dashboard",
+    response_model=DashboardResponse,
+)
+def get_dashboard_endpoint(
+    db: Session = Depends(get_db),
+) -> DashboardResponse:
+
     dashboard = get_dashboard(db)
+
     return DashboardResponse(**dashboard)
 
 
 @app.get("/analytics/reports/daily")
-def get_daily_reports_endpoint(db: Session = Depends(get_db)) -> list[DailyReportRow]:
-    return [DailyReportRow(**row) for row in get_daily_reports(db)]
+def get_daily_reports_endpoint(
+    db: Session = Depends(get_db),
+) -> list[DailyReportRow]:
 
+    return [
+        DailyReportRow(**row)
+        for row in get_daily_reports(db)
+    ]
+
+
+# =========================================================
+# MAIN
+# =========================================================
 
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("APP_PORT", "8000")))
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=int(os.getenv("APP_PORT", "8000")),
+    )
